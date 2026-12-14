@@ -372,9 +372,14 @@ size_t eo_snapsize( void )
 
 extern int rowcounter;
 
-void eo_snapsave( void* data )
+int eo_snapsave( void* data, size_t size )
 {
   snapzx81_t* snap = (snapzx81_t*)data;
+  
+  if ( size < eo_snapsize() )
+  {
+    return 0;
+  }
   
   snap->a = z80.af.b.h;
   snap->f = z80.af.b.l;
@@ -420,11 +425,27 @@ void eo_snapsave( void* data )
   snap->addr1h = zx81.RAMTOP >> 8;
   snap->addr1l = zx81.RAMTOP & 255;
   memcpy( (void*)snap->memory, (void*)memory, zx81.RAMTOP + 1 );
+  return 1;
 }
 
-void eo_snapload( const void* data, size_t size )
+int eo_snapload( const void* data, size_t size )
 {
   const snapzx81_t* snap = (snapzx81_t*)data;
+  int addr0, addr1;
+  
+  /* Check the header and the memory range it names before using either */
+  if ( size < sizeof( snapzx81_t ) )
+  {
+    return 0;
+  }
+  
+  addr0 = snap->addr0h << 8 | snap->addr0l;
+  addr1 = snap->addr1h << 8 | snap->addr1l;
+  
+  if ( addr1 < addr0 || size - sizeof( snapzx81_t ) < (size_t)( addr1 - addr0 + 1 ) )
+  {
+    return 0;
+  }
   
   z80.af.b.h = snap->a;
   z80.af.b.l = snap->f;
@@ -465,7 +486,6 @@ void eo_snapload( const void* data, size_t size )
   HSYNC_generator = snap->hsync;
   rowcounter = snap->rowch << 8 | snap->rowcl;
   
-  int addr0 = snap->addr0h << 8 | snap->addr0l;
-  int addr1 = snap->addr1h << 8 | snap->addr1l;
   memcpy( (void*)( &memory[ addr0 ] ), (void*)snap->memory, addr1 - addr0 + 1 );
+  return 1;
 }

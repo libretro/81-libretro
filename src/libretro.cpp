@@ -585,14 +585,12 @@ size_t retro_serialize_size( void )
 
 bool retro_serialize( void* data, size_t size )
 {
-  eo_snapsave( data );
-  return true;
+  return eo_snapsave( data, size ) != 0;
 }
 
 bool retro_unserialize( const void* data, size_t size )
 {
-  eo_snapload( data, size );
-  return true;
+  return eo_snapload( data, size ) != 0;
 }
 
 void retro_cheat_reset( void )
