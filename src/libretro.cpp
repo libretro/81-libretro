@@ -461,14 +461,11 @@ void retro_set_input_poll( retro_input_poll_t cb )
 
 void retro_get_system_av_info( struct retro_system_av_info* info )
 {
-  int border_size = coreopt(env_cb, core_vars, state.sha1, "81_border_size", NULL);
-  border_size += border_size < 0;
-
-  if (border_size == 1)
+  if (state.cfg.BorderSize == BORDERSMALL)
   {	
 	WinL=WinLSM; WinR=WinRSM; WinT=WinTSM; WinB=WinBSM;
   }
-  else if (border_size == 2)
+  else if (state.cfg.BorderSize == BORDERNONE)
   {
 	WinL=WinLBN; WinR=WinRBN; WinT=WinTBN; WinB=WinBBN;	
   }
@@ -504,16 +501,14 @@ void retro_run( void )
   
   input_poll_cb();
 
-  int border_size = coreopt(env_cb, core_vars, state.sha1, "81_border_size", NULL);
-  border_size += border_size < 0;
-
+  // The border option is read in update_variables(), not every frame
   int TVPKEYB = 1040;
-  if (border_size == 1)
+  if (state.cfg.BorderSize == BORDERSMALL)
   {
     TVPKEYB = 420;
     WinL=WinLSM; WinR=WinRSM; WinT=WinTSM; WinB=WinBSM;
   }
-  else if (border_size == 2)
+  else if (state.cfg.BorderSize == BORDERNONE)
   {
     TVPKEYB = 500;
     WinL=WinLBN; WinR=WinRBN; WinT=WinTBN; WinB=WinBBN;
