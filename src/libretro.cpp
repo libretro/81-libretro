@@ -33,9 +33,10 @@ extern "C"
 
 typedef struct
 {
-  CONFIG   cfg;
-  void*    data;
-  size_t   size;
+  CONFIG      cfg;
+  const void* data;
+  size_t      size;
+  bool        data_borrowed; // data is the frontend's persistent copy, not ours to free
   int      scaled;
   int      transp;
   int      ms;
@@ -333,6 +334,14 @@ void retro_set_environment( retro_environment_t cb )
   //bool yes = true;
   //cb( RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, (void*)&yes );
 
+  // Ask the frontend to keep the content in memory until unload, so
+  // retro_reset() can parse it again from the frontend's copy
+  static const struct retro_system_content_info_override content_overrides[] = {
+    { "p|tzx|t81", false, true },
+    { NULL, false, false }
+  };
+
+  cb( RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE, (void*)content_overrides );
   cb( RETRO_ENVIRONMENT_SET_VARIABLES, (void*)core_vars );
   cb( RETRO_ENVIRONMENT_SET_CONTROLLER_INFO, (void*)ports );
 }
@@ -383,15 +392,29 @@ bool retro_load_game( const struct retro_game_info* info )
   state.devices[ 0 ] = RETRO_DEVICE_CURSOR_JOYSTICK;
   state.devices[ 1 ] = RETRO_DEVICE_SINCLAIR_KEYBOARD;
   state.size = info->size;
-  state.data = malloc( info->size );
   
-  if ( !state.data )
+  // Borrow the frontend's copy of the content when it keeps it until
+  // unload, and copy it only when it doesn't
+  const struct retro_game_info_ext* info_ext = NULL;
+  
+  if ( env_cb( RETRO_ENVIRONMENT_GET_GAME_INFO_EXT, (void*)&info_ext ) && info_ext && info_ext->persistent_data && info_ext->data && info_ext->size == info->size )
   {
-    log_cb( RETRO_LOG_ERROR, "Error allocating memory for game data\n" );
-    return false;
+    state.data = info_ext->data;
+    state.data_borrowed = true;
   }
-  
-  memcpy( state.data, info->data, state.size );
+  else
+  {
+    void* data = malloc( info->size );
+    
+    if ( !data )
+    {
+      log_cb( RETRO_LOG_ERROR, "Error allocating memory for game data\n" );
+      return false;
+    }
+    
+    memcpy( data, info->data, info->size );
+    state.data = data;
+  }
   
   state.cfg.machine = MACHINEZX81;
   state.cfg.LambdaColour = COLOURDISABLED;
@@ -593,8 +616,13 @@ bool retro_load_game_special( unsigned a, const struct retro_game_info* b, size_
 
 void retro_unload_game( void )
 {
-  free( state.data );
+  if ( !state.data_borrowed )
+  {
+    free( (void*)state.data );
+  }
+  
   state.data = NULL;
+  state.data_borrowed = false;
 }
 
 unsigned retro_get_region( void )
