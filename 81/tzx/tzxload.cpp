@@ -766,13 +766,20 @@ bool TTZXFile::LoadPFile( const void* data, size_t size, bool insert )
     NewTZX();
   }
   
-  char tempdata[ 65536 + 1 ];
+  // Build the block in its own buffer, which the tape keeps, instead of
+  // copying the file through a fixed 64K buffer on the stack that a larger
+  // file would overflow
+  char* block = (char*)malloc( size + 1 );
   
-  tempdata[ 0 ] = 0x35 | 0x80; // P
-  //tempdata[ 1 ] = 0;
-  memcpy( (void*)( tempdata + 1 ), data, size );
+  if ( !block )
+  {
+    return false;
+  }
   
-  MoveBlock( AddGeneralBlock( tempdata, size + 1 ), CurBlock );
+  block[ 0 ] = 0x35 | 0x80; // P
+  memcpy( (void*)( block + 1 ), data, size );
+  
+  MoveBlock( AddGeneralBlockOwned( block, size + 1 ), CurBlock );
   Tape[ CurBlock ].Pause = 3000;
   GroupCount();
   
@@ -786,7 +793,7 @@ bool TTZXFile::LoadT81File(const void* data, size_t size, bool Insert)
         
         char header[5];
         char fname[32], flen[16];
-        unsigned char buffer1[65536+256], buffer2[65535+256];
+        BYTE zxname[1+32];
 
         int length, zxnamelen,i;
 
@@ -817,20 +824,30 @@ bool TTZXFile::LoadT81File(const void* data, size_t size, bool Insert)
                 if (!strcmp(fname,"<Silence>")) MoveBlock(AddPauseBlock(length), CurBlock++);
                 else
                 {
-                        rwread(buffer1, length, 1, fptr);
-                        if ( (*buffer1==0x00) || (*buffer1==255) || (*buffer1==1) ) // If buffer doesn't include the filename, add one
+                        // Read the block straight into the buffer the tape keeps,
+                        // after the filename when the data doesn't include one
+                        unsigned char first=0;
+                        rwread(&first, 1, 1, fptr);
+                        zxnamelen = 0;
+                        if ( (first==0x00) || (first==255) || (first==1) ) // If buffer doesn't include the filename, add one
                         {
-                                ConvertASCIIZX81(fname, buffer2);
-                                zxnamelen = ZX81Strlen(buffer2);
+                                // zxname[0] guards against a name with no ZX81 characters,
+                                // which ConvertASCIIZX81 would end one byte before its output
+                                zxname[0] = 0;
+                                ConvertASCIIZX81(fname, zxname+1);
+                                if (*fname && !(zxname[0]&128)) zxnamelen = ZX81Strlen(zxname+1);
                         }
-                        else    zxnamelen = 0;
 
-                        memcpy(buffer2+zxnamelen, buffer1, length);
+                        unsigned char *block=(unsigned char *)malloc(zxnamelen+length);
+                        if (!block) break;
+                        memcpy(block, zxname+1, zxnamelen);
+                        block[zxnamelen]=first;
+                        rwread(block+zxnamelen+1, length-1, 1, fptr);
                         length += zxnamelen;
 
-                        while(length>0 && buffer2[length-1]!=0x80) length--;
+                        while(length>0 && block[length-1]!=0x80) length--;
 
-                        MoveBlock(AddGeneralBlock((char*)buffer2, length), CurBlock++);
+                        MoveBlock(AddGeneralBlockOwned((char*)block, length), CurBlock++);
                 }
         } while(!rweof(fptr));
 

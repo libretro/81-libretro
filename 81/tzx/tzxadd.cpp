@@ -103,8 +103,15 @@ int TTZXFile::AddROMBlock(char *data, int len)
 
 int TTZXFile::AddGeneralBlock(char *data, int len)
 {
-        char *DataBuf;
-        int i;
+        char *DataBuf=(char *)malloc(len);
+        memcpy(DataBuf, data, len);
+        return(AddGeneralBlockOwned(DataBuf, len));
+}
+
+/* Adds a general block that takes ownership of data, a malloc()ed buffer,
+   instead of copying it */
+int TTZXFile::AddGeneralBlockOwned(char *DataBuf, int len)
+{
 
         unsigned short SymDef[]=
         { 3, 530, 520, 530, 520, 530, 520, 530, 4689,
@@ -115,9 +122,6 @@ int TTZXFile::AddGeneralBlock(char *data, int len)
 
         SymDefD=(unsigned short *)malloc(2*19*sizeof(short));
         memcpy(SymDefD, SymDef, 2*19*sizeof(short));
-
-        DataBuf=(char *)malloc(len);
-        memcpy(DataBuf, data, len);
 
         Tape[Blocks].BlockID=TZX_BLOCK_GENERAL;
         Tape[Blocks].Pause=Pause;

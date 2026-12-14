@@ -412,6 +412,7 @@ public:
         int AddHWTypeBlock(unsigned char type, unsigned char id);
         int AddPauseBlock(int len);
         int AddGeneralBlock(char *data, int len);
+        int AddGeneralBlockOwned(char *DataBuf, int len);
         int AddArchiveBlock(char *str);
         int AddGroupStartBlock(char *str);
         int AddGroupEndBlock(void);
